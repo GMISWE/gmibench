@@ -113,7 +113,10 @@ Useful flags for `run`:
 | `--yes` | skip the cost confirmation |
 | `--dry-run` | offline fake client; results go to `results_dryrun/` |
 
-`score` and `report` take `--standard latest|dev|1.0`.
+`score` and `report` take `--standard latest|dev|1.0`. With `--standard dev`, they read
+the same raw runs but write preview artifacts under `results/dev/` without replacing the
+released reports. With `--results-dir` or `--dry-run`, previews go in the `dev/` subdirectory
+of the selected results directory.
 
 Before a real run the CLI checks every model ID against `GET /v1/models` (it stops with a
 clear message if one is missing), prints a token and cost estimate for the runs still to
