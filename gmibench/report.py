@@ -310,14 +310,19 @@ def write_charts(cards: list[dict[str, Any]], out_dir: Path, thresholds: dict[st
          prod.get("min_consistency")),
     ]:
         fig, ax = plt.subplots(figsize=(8, 4.5))
-        vals = [c["overall"].get(key) or 0 for c in cards]
-        bars = ax.bar(names, vals, color="#2f6fb3")
-        for b, v in zip(bars, vals):
-            ax.annotate(fmt.format(v), (b.get_x() + b.get_width() / 2, v), ha="center", va="bottom", fontsize=8)
+        vals = [c["overall"].get(key) for c in cards]
+        measured = [(i, v) for i, v in enumerate(vals) if v is not None]
+        ax.bar([i for i, _ in measured], [v for _, v in measured], color="#2f6fb3")
+        ax.set_xticks(range(len(names)), names)
+        ax.set_xlim(-0.5, max(len(names), 1) - 0.5)
+        for i, v in enumerate(vals):
+            text, height = ("Not measured", 0) if v is None else (fmt.format(v), v)
+            ax.annotate(text, (i, height), ha="center", va="bottom", fontsize=8)
         if line is not None:
             ax.axhline(line, color="#c0392b", linestyle="--", linewidth=1,
                        label=f"Production Ready threshold ({line:g})")
             ax.legend(fontsize=8, loc="upper right")
+        ax.set_ylim(bottom=0)
         ax.set_ylabel(label)
         ax.set_title(label.split(" (")[0] + " by model")
         ax.tick_params(axis="x", rotation=30)
