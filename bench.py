@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import shlex
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
@@ -30,6 +31,11 @@ def _results_dir(args: argparse.Namespace) -> Path:
     if getattr(args, "results_dir", None):
         return Path(args.results_dir)
     return ROOT / ("results_dryrun" if getattr(args, "dry_run", False) else "results")
+
+
+def _report_dir(args: argparse.Namespace, std: Any) -> Path:
+    results = _results_dir(args)
+    return results / "dev" if std.is_dev else results
 
 
 def _standard(args: argparse.Namespace) -> Any:
@@ -235,11 +241,11 @@ def _score(args: argparse.Namespace) -> tuple[list[dict[str, Any]], Any, list[An
     std = _standard(args)
     suites = _scoring_suites(std)
     runs = args.runs or std.protocol.get("runs_per_task", 3)
-    results_dir = _results_dir(args)
-    cards = score_all(load_models(warn=False), results_dir, suites, runs, std.scoring_dict())
+    cards = score_all(load_models(warn=False), _results_dir(args), suites, runs, std.scoring_dict())
     out = {"standard": std.version, "standard_label": std.label, "cards": cards}
-    (results_dir / "scores.json").parent.mkdir(parents=True, exist_ok=True)
-    (results_dir / "scores.json").write_text(json.dumps(out, indent=2))
+    report_dir = _report_dir(args, std)
+    report_dir.mkdir(parents=True, exist_ok=True)
+    (report_dir / "scores.json").write_text(json.dumps(out, indent=2))
     return cards, std, suites
 
 
@@ -255,8 +261,15 @@ def cmd_score(args: argparse.Namespace) -> int:
         cps = o.get("cost_per_success")
         print(f"{c['name']:<26}{o.get('pass_rate') or 0:>8.1f}{o.get('consistency') or 0:>11.1f}"
               f"{(o.get('ttft_median_s') or 0):>8.2f}{('–' if cps is None else f'{cps:.5f}'):>12}  {c['tier']}")
-    print(f"\nWrote {_results_dir(args) / 'scores.json'}. Next: python bench.py report"
-          + (" --dry-run" if args.dry_run else ""))
+    next_cmd = ["python", "bench.py", "report"]
+    if args.dry_run:
+        next_cmd.append("--dry-run")
+    for flag, value in (("--results-dir", args.results_dir),
+                        ("--standard", args.standard if args.standard != "latest" else None),
+                        ("--runs", args.runs)):
+        if value is not None:
+            next_cmd.extend([flag, str(value)])
+    print(f"\nWrote {_report_dir(args, std) / 'scores.json'}. Next: {shlex.join(next_cmd)}")
     return 0
 
 
@@ -267,7 +280,7 @@ def cmd_report(args: argparse.Namespace) -> int:
     if not cards:
         print(f"No raw results in {_results_dir(args) / 'raw'}. Run `python bench.py run` first.")
         return 1
-    paths = write_reports(cards, _results_dir(args), std.scoring_dict(), dry_run=args.dry_run,
+    paths = write_reports(cards, _report_dir(args, std), std.scoring_dict(), dry_run=args.dry_run,
                           labels={s.name: s.title for s in suites}, standard_label=std.label)
     if not args.dry_run and not args.results_dir and not std.is_dev:
         from gmibench.report import update_readme
