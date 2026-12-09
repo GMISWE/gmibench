@@ -188,10 +188,17 @@ def cmd_run(args: argparse.Namespace) -> int:
     suites = _select_suites(args.suites, std)
     settings = RunSettings.from_config(std.protocol, settings_cfg.get("run", {}), runs_per_task=args.runs,
                                        concurrency_per_model=args.concurrency, dry_run=args.dry_run,
-                                       retry_errors=args.retry_errors, rerun=args.rerun)
+                                       retry_errors=args.retry_errors, rerun=args.rerun, sampling=args.sampling)
     if args.dry_run:
         settings.backoff_base_s = 0.01
     results_dir = _results_dir(args)
+    for m in models:
+        plan = settings.for_model(m).sampling_plan()
+        if plan["source"] == "model":
+            print(f"[{m.name}] sampling from the model card: temperature {plan['temperature']}"
+                  + (f", top_p {plan['top_p']}" if plan["top_p"] is not None else ""))
+        elif settings.sampling == "model":
+            print(f"[{m.name}] no `sampling` in models.yaml: the protocol's temperature {plan['temperature']}")
 
     if args.dry_run:
         client: Any = FakeClient(models)
@@ -225,26 +232,37 @@ def cmd_run(args: argparse.Namespace) -> int:
     errors = sum(c["errors"] for c in summary.values())
     print(f"\nDone. Raw results in {results_dir / 'raw'}. Runs with API errors: {errors}.")
     print(f"Manifest: {mpath}")
-    print("Next: python bench.py score" + (" --dry-run" if args.dry_run else ""))
+    print("Next: python bench.py score" + (" --dry-run" if args.dry_run else "")
+          + (f" --sampling {args.sampling}" if args.sampling else ""))
     return 0
 
 
-def _score(args: argparse.Namespace) -> tuple[list[dict[str, Any]], Any, list[Any]]:
+def _score(args: argparse.Namespace) -> tuple[list[dict[str, Any]], Any, list[Any], Path]:
+    """Score the records run with the standard's sampling, or with `--sampling` when it is given.
+
+    Returns the cards, the standard, the suites and the folder the scores and reports go to: the results
+    folder, or `experiment-sampling-<mode>/` inside it when the sampling is not the standard's protocol.
+    """
+    from gmibench.runner import RunSettings
     from gmibench.scoring import score_all
 
     std = _standard(args)
     suites = _scoring_suites(std)
     runs = args.runs or std.protocol.get("runs_per_task", 3)
     results_dir = _results_dir(args)
-    cards = score_all(load_models(warn=False), results_dir, suites, runs, std.scoring_dict())
+    settings = RunSettings.from_config(std.protocol, sampling=getattr(args, "sampling", None))
+    out_dir = results_dir
+    if settings.sampling != RunSettings.from_config(std.protocol).sampling:
+        out_dir = results_dir / f"experiment-sampling-{settings.sampling}"
+    cards = score_all(load_models(warn=False), results_dir, suites, runs, std.scoring_dict(), settings)
     out = {"standard": std.version, "standard_label": std.label, "cards": cards}
-    (results_dir / "scores.json").parent.mkdir(parents=True, exist_ok=True)
-    (results_dir / "scores.json").write_text(json.dumps(out, indent=2))
-    return cards, std, suites
+    out_dir.mkdir(parents=True, exist_ok=True)
+    (out_dir / "scores.json").write_text(json.dumps(out, indent=2))
+    return cards, std, suites, out_dir
 
 
 def cmd_score(args: argparse.Namespace) -> int:
-    cards, std, _ = _score(args)
+    cards, std, _, out_dir = _score(args)
     if not cards:
         print(f"No raw results in {_results_dir(args) / 'raw'}. Run `python bench.py run` first.")
         return 1
@@ -255,21 +273,21 @@ def cmd_score(args: argparse.Namespace) -> int:
         cps = o.get("cost_per_success")
         print(f"{c['name']:<26}{o.get('pass_rate') or 0:>8.1f}{o.get('consistency') or 0:>11.1f}"
               f"{(o.get('ttft_median_s') or 0):>8.2f}{('–' if cps is None else f'{cps:.5f}'):>12}  {c['tier']}")
-    print(f"\nWrote {_results_dir(args) / 'scores.json'}. Next: python bench.py report"
-          + (" --dry-run" if args.dry_run else ""))
+    print(f"\nWrote {out_dir / 'scores.json'}. Next: python bench.py report"
+          + (" --dry-run" if args.dry_run else "") + (f" --sampling {args.sampling}" if args.sampling else ""))
     return 0
 
 
 def cmd_report(args: argparse.Namespace) -> int:
     from gmibench.report import write_reports
 
-    cards, std, suites = _score(args)
+    cards, std, suites, out_dir = _score(args)
     if not cards:
         print(f"No raw results in {_results_dir(args) / 'raw'}. Run `python bench.py run` first.")
         return 1
-    paths = write_reports(cards, _results_dir(args), std.scoring_dict(), dry_run=args.dry_run,
+    paths = write_reports(cards, out_dir, std.scoring_dict(), dry_run=args.dry_run,
                           labels={s.name: s.title for s in suites}, standard_label=std.label)
-    if not args.dry_run and not args.results_dir and not std.is_dev:
+    if not args.dry_run and not args.results_dir and not std.is_dev and out_dir == _results_dir(args):
         from gmibench.report import update_readme
         if update_readme(ROOT / "README.md", cards):
             paths.append(ROOT / "README.md")
@@ -341,6 +359,10 @@ def cmd_recheck(args: argparse.Namespace) -> int:
 
 # --------------------------------------------------------------------------- parser
 
+SAMPLING_HELP = ("fixed: the standard's temperature for every model. model: each model's `sampling` from "
+                 "models.yaml (its model card's temperature and top_p). Default: the standard's protocol. "
+                 "A record counts only for the sampling it was run with")
+
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="bench.py", description="GMI Open Model Standard benchmark")
@@ -360,6 +382,7 @@ def build_parser() -> argparse.ArgumentParser:
                    help="all, core, stress (or hard), experimental, or a comma list of suite names")
     p.add_argument("--runs", type=int, help="runs per task (default from the standard's protocol)")
     p.add_argument("--concurrency", type=int, help="parallel requests per model (default 4)")
+    p.add_argument("--sampling", choices=["fixed", "model"], help=SAMPLING_HELP)
     p.add_argument("--retry-errors", action="store_true", help="re-run recorded runs that ended in an API error")
     p.add_argument("--rerun", action="store_true",
                    help="re-measure even recorded runs (new time window); old records stay for audit")
@@ -370,6 +393,8 @@ def build_parser() -> argparse.ArgumentParser:
                               ("report", cmd_report, "write scorecards, summary and charts")):
         p = sub.add_parser(name, parents=[common, std_opt], help=help_)
         p.add_argument("--runs", type=int, help="expected runs per task for completeness (default from standard)")
+        p.add_argument("--sampling", choices=["fixed", "model"], help=SAMPLING_HELP + ". Scores and reports of "
+                       "a value that is not the protocol's go to experiment-sampling-<value>/ in the results folder")
         p.set_defaults(func=func)
 
     p = sub.add_parser("recheck", parents=[common], help="re-grade saved runs with current checkers (no API)")

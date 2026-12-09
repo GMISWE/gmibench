@@ -18,6 +18,7 @@ from typing import Any, Iterable
 
 from .checkers import strip_thinking
 from .config import ModelSpec
+from .runner import RunSettings, SamplingFor, same_sampling
 
 # Neutral tier names: they describe what a model met, not an endorsement.
 TIER_RECOMMENDED = "Best value in class"
@@ -29,12 +30,13 @@ TIER_NONE = "Not rated"
 # --------------------------------------------------------------------------- loading
 
 
-def load_raw(results_dir: Path, model: ModelSpec,
-             tasks_by_suite: dict[str, list[dict[str, Any]]]) -> dict[str, list[dict[str, Any]]]:
+def load_raw(results_dir: Path, model: ModelSpec, tasks_by_suite: dict[str, list[dict[str, Any]]],
+             sampling_for: SamplingFor | None = None) -> dict[str, list[dict[str, Any]]]:
     """Raw records for one model: the last record per (task, run), made with the current task.
 
     Records made with an older version of a task (different `task_hash`) are ignored;
-    the runner will run those tasks again.
+    the runner will run those tasks again. With `sampling_for`, so are records run with
+    other sampling than the one being scored.
     """
     out: dict[str, list[dict[str, Any]]] = {}
     for ts, tasks in tasks_by_suite.items():
@@ -50,6 +52,8 @@ def load_raw(results_dir: Path, model: ModelSpec,
                 continue
             want = hashes.get(rec["task_id"], "<removed>")
             if want == "<removed>" or (want is not None and rec.get("task_hash") != want):
+                continue
+            if sampling_for is not None and not same_sampling(rec, sampling_for(int(rec["run"]))):
                 continue
             latest[(rec["task_id"], int(rec["run"]))] = rec
         if latest:
@@ -301,22 +305,27 @@ def assign_tiers(cards: list[dict[str, Any]], thresholds: dict[str, Any]) -> lis
 
 
 def score_all(models: list[ModelSpec], results_dir: Path, suites: list[Any], runs_per_task: int,
-              rules: dict[str, Any]) -> list[dict[str, Any]]:
+              rules: dict[str, Any], settings: RunSettings | None = None) -> list[dict[str, Any]]:
     """Score every model that has any current raw results, then assign tiers.
 
-    `suites` are `Suite` objects in report order.
+    `suites` are `Suite` objects in report order. Only records run with the sampling of `settings`
+    count; by default that is the sampling of the rules' `protocol`.
     """
+    protocol = RunSettings.from_config(rules.get("protocol") or {})
+    settings = settings or protocol
     tasks_by_suite = {s.name: s.load_tasks() for s in suites}
     tasks_per_set = {n: len(t) for n, t in tasks_by_suite.items()}
     cards = []
     scored: list[ModelSpec] = []
     for m in models:
-        raw = load_raw(results_dir, m, tasks_by_suite)
+        mine = settings.for_model(m)
+        raw = load_raw(results_dir, m, tasks_by_suite, mine.sampling_for_run)
         if not raw:
             continue
         na = [s.name for s in suites if not m.applies_to(s)]
         card = score_model(m, raw, tasks_per_set, runs_per_task, rules, na)
-        card["platform"] = platform_notes(results_dir, m, tasks_by_suite, raw)
+        card["platform"] = platform_notes(results_dir, m, tasks_by_suite, raw, mine.sampling_for_run)
+        card["sampling"] = sampling_summary(raw, mine, protocol.for_model(m))
         cards.append(card)
         scored.append(m)
     # A like-for-like pass rate: only the core suites that every scored model runs.
@@ -333,8 +342,22 @@ def score_all(models: list[ModelSpec], results_dir: Path, suites: list[Any], run
     return assign_tiers(cards, rules)
 
 
+def sampling_summary(raw: dict[str, list[dict[str, Any]]], settings: RunSettings,
+                     protocol: RunSettings) -> dict[str, Any]:
+    """The sampling of one model's scored runs, and whether it is the standard's.
+
+    `settings` are the settings the runs were scored with and `protocol` the standard's, both already
+    made for the model (`for_model`). `raw` holds only records run with `settings`.
+    """
+    recs = [r for rs in raw.values() for r in rs]
+    plan, standard = settings.sampling_plan(), protocol.sampling_plan()
+    return {**plan, "runs": len(recs),
+            "seed_not_sent_runs": sum((r.get("sampling") or {}).get("seed_sent") is False for r in recs),
+            "standard": plan == standard, "standard_plan": standard}
+
+
 def platform_notes(results_dir: Path, model: ModelSpec, tasks_by_suite: dict[str, list[dict[str, Any]]],
-                   raw: dict[str, list[dict[str, Any]]]) -> dict[str, int]:
+                   raw: dict[str, list[dict[str, Any]]], sampling_for: SamplingFor | None = None) -> dict[str, int]:
     """Serving-side events that are not the model's answer quality, for disclosure.
 
     - retried_api_errors: attempts (for the current tasks) that ended in an API error and
@@ -352,6 +375,8 @@ def platform_notes(results_dir: Path, model: ModelSpec, tasks_by_suite: dict[str
             try:
                 rec = json.loads(line)
             except json.JSONDecodeError:
+                continue
+            if sampling_for is not None and not same_sampling(rec, sampling_for(int(rec.get("run") or 0))):
                 continue
             if rec.get("error") and rec.get("task_hash") == hashes.get(rec.get("task_id")):
                 retried += 1

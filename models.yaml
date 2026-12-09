@@ -9,6 +9,11 @@
 # `name` is the short alias used on the CLI (--models gpt-oss-120b).
 # `vision: true` means the model runs the documents task set. Others get `n/a`.
 # Prices are GMI list prices in USD per 1M tokens (before any account discount).
+#
+# `sampling` (optional): the sampling the model card recommends (`temperature`, `top_p`) and the `source` it was
+# read from (cards read 2026-12-09). Standard v1.0 does not use it: every model runs at the protocol's
+# temperature. `run --sampling model`, or a standard whose protocol says `sampling: model`, sends these values
+# instead. It is set only where the card gives one recommendation; the comments say what the other cards give.
 
 models:
   - name: gemma-4-26b-a4b
@@ -24,6 +29,10 @@ models:
     output_price_per_m: 0.40
     vision: false  # GMI returned 400 for image input (probe 2026-11-05)
     weights_url: https://huggingface.co/google/gemma-4-26B-A4B-it
+    sampling:  # card, Best Practices: "standardized sampling configuration across all use cases" (also top_k 64)
+      temperature: 1.0
+      top_p: 0.95
+      source: https://huggingface.co/google/gemma-4-26B-A4B-it
 
   - name: glm-5.3-flash
     id: zai-org/GLM-5.3-Flash
@@ -38,6 +47,8 @@ models:
     output_price_per_m: 0.50
     vision: true  # image input accepted on GMI (probe 2026-11-05)
     weights_url: https://huggingface.co/zai-org/GLM-5.3-Flash
+    # No `sampling`: the card has no general recommendation, only its evaluation settings
+    # (temperature 0.95 to 1.0, top_p 0.95 to 1.0, by benchmark).
 
   - name: deepseek-v4-flash
     id: deepseek-ai/DeepSeek-V4-Flash
@@ -52,6 +63,10 @@ models:
     output_price_per_m: 0.28
     vision: false  # GMI: image_url not supported for this model
     weights_url: https://huggingface.co/deepseek-ai/DeepSeek-V4-Flash
+    sampling:  # card: "we recommend setting the sampling parameters to temperature = 1.0, top_p = 1.0"
+      temperature: 1.0
+      top_p: 1.0
+      source: https://huggingface.co/deepseek-ai/DeepSeek-V4-Flash
 
   - name: qwen3.6-35b-a3b
     id: Qwen/Qwen3.6-35B-A3B
@@ -66,6 +81,9 @@ models:
     output_price_per_m: 1.485
     vision: true  # image input accepted on GMI (probe 2026-11-05)
     weights_url: https://huggingface.co/Qwen/Qwen3.6-35B-A3B
+    # No `sampling` for the three Qwen models: their cards give a set per mode and task (thinking, general:
+    # temperature 1.0, top_p 0.95; thinking, precise coding: 0.6, 0.95; non-thinking: 0.7, 0.8; each with
+    # top_k 20 and a presence_penalty), so a choice has to be made before a standard uses them.
 
   # Three planned models (NVIDIA Nemotron 3.5 Super-VL, Nemotron 3.5 Lightning, gpt-oss-120b)
   # were not available on GMI during the test window and were not evaluated.
@@ -111,3 +129,7 @@ models:
     output_price_per_m: 1.20
     vision: false  # image input did not work on GMI's endpoint in our probe (2026-11-06)
     weights_url: https://huggingface.co/MiniMaxAI/MiniMax-M2.5
+    sampling:  # card, Inference Parameters: "temperature=1.0, top_p = 0.95, top_k = 40"
+      temperature: 1.0
+      top_p: 0.95
+      source: https://huggingface.co/MiniMaxAI/MiniMax-M2.5

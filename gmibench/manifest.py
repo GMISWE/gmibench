@@ -54,7 +54,8 @@ def write_manifest(results_dir: Path, manifest_id: str, *, standard: Any, suites
         "standard": standard.version,
         "suites": {s.name: {"version": s.version, "fingerprint": s.fingerprint(), "kind": s.kind} for s in suites},
         "models": [{"name": m.name, "id": resolved.get(m.name, m.id),
-                    "input_price_per_m": m.input_price_per_m, "output_price_per_m": m.output_price_per_m}
+                    "input_price_per_m": m.input_price_per_m, "output_price_per_m": m.output_price_per_m,
+                    "sampling": settings.for_model(m).sampling_plan()}
                    for m in models],
         "settings": asdict(settings),
         "summary": summary,

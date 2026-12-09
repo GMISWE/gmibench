@@ -109,6 +109,7 @@ Useful flags for `run`:
 | `--suites ...` | `all`, `core`, `stress` (or `hard`), `experimental`, or suite names |
 | `--runs N` | runs per task (default from the standard: 3) |
 | `--concurrency N` | parallel requests per model (default 4) |
+| `--sampling fixed\|model` | `fixed`: the standard's temperature for every model. `model`: each model's `sampling` from `models.yaml` (its model card's temperature and top_p). Default: the standard's protocol. Also on `score` and `report` |
 | `--retry-errors` | re-run recorded runs that ended in an API error |
 | `--yes` | skip the cost confirmation |
 | `--dry-run` | offline fake client; results go to `results_dryrun/` |
@@ -286,6 +287,16 @@ reported as a separate "stress" pass rate.
 
 - Each task runs 3 times per model at temperature 0 with a fixed seed (`seed: 1234`; if a
   server rejects `seed`, the run continues without it).
+- That temperature comes from the standard's `protocol`, not from the model. A protocol may say
+  `sampling: model` instead: a model then runs with the `temperature` and `top_p` its model card
+  recommends (`sampling` in `models.yaml`), and a model without that entry keeps the protocol's
+  temperature. Above temperature 0 each run of a task gets its own seed (`seed` + run number), so
+  the runs are separate samples that can still be reproduced.
+- Every record stores the sampling it was run with, and whether the server took the seed. A
+  record counts only for that sampling: runs made with other sampling are neither scored nor
+  treated as done, like runs of an older task version. v1.0 does not use `sampling: model`;
+  `run --sampling model` tries it, and `report --sampling model` writes its scorecards to
+  `results/experiment-sampling-model/`, marked as an experiment.
 - All calls stream. Per run we record: pass/fail, time to first token, total latency,
   generation time, prompt and completion tokens (from the server's usage report), API
   retries, 429 waits, tool-call count, and the final response.
@@ -358,6 +369,12 @@ Read these before quoting a number.
 - **Small sample.** 20 tasks per suite, 3 runs each at temperature 0 with a fixed seed, so the
   runs are close to repeats: treat it as about 20 independent items per suite. One task is
   about 1.7 points of a 60-run suite. Gaps under about 5 points are not meaningful.
+- **Greedy decoding.** v1.0 runs every model at temperature 0. No model card in the cohort
+  recommends that: the cards recommend, or report their evaluations at, temperatures from 0.6 to
+  1.0. 55 of the 2,160 recorded runs were cut off at the output-token limit, all in the two coding
+  suites (deepseek-v4-flash 24, minimax-m2.5 16, glm-5.3-flash 14, qwen3.6-35b-a3b 1), and each
+  counts as a failure. How many of them finish at the card's sampling has not been measured for
+  the cohort (`run --sampling model` is there to measure it).
 - **Synthetic, public tasks.** The tasks were written for this benchmark and many are
   well-known problem types. The tests and reference answers are in this repository, so a
   model trained on it later could score higher without being better.

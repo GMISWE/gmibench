@@ -26,6 +26,9 @@ METADATA_FIELDS: tuple[str, ...] = (
     "weights_url",
 )
 
+# Sampling parameters a model's `sampling` entry may set, with the range the API accepts.
+SAMPLING_PARAMS: dict[str, tuple[float, float]] = {"temperature": (0.0, 2.0), "top_p": (0.0, 1.0)}
+
 
 @dataclass
 class ModelSpec:
@@ -44,6 +47,9 @@ class ModelSpec:
     output_price_per_m: float | None = None
     vision: bool = False
     weights_url: str | None = None
+    # The publisher's recommended sampling, from the model card: `temperature` and/or `top_p`, plus the
+    # `source` they were read from. Sent only when the protocol (or `run --sampling model`) asks for it.
+    sampling: dict[str, Any] | None = None
     extra: dict[str, Any] = field(default_factory=dict)
 
     @property
@@ -60,6 +66,32 @@ class ModelSpec:
         """Metadata fields that are still `null`."""
         return [f for f in METADATA_FIELDS if getattr(self, f) is None]
 
+    def sampling_params(self) -> dict[str, float]:
+        """The request fields this model's `sampling` entry sets (empty when it has none)."""
+        return {k: self.sampling[k] for k in SAMPLING_PARAMS if (self.sampling or {}).get(k) is not None}
+
+
+def check_sampling(name: str, sampling: Any) -> None:
+    """Raise ValueError unless a `sampling` entry is usable: known parameters in range, and a source."""
+    if sampling is None:
+        return
+    if not isinstance(sampling, dict):
+        raise ValueError(f"models.yaml: {name}: `sampling` must be a mapping")
+    unknown = sorted(set(sampling) - set(SAMPLING_PARAMS) - {"source"})
+    if unknown:
+        raise ValueError(f"models.yaml: {name}: unknown `sampling` key(s) {', '.join(unknown)}; "
+                         f"use {', '.join(SAMPLING_PARAMS)} and source")
+    for key, (low, high) in SAMPLING_PARAMS.items():
+        value = sampling.get(key)
+        if value is None:
+            continue
+        if isinstance(value, bool) or not isinstance(value, (int, float)) or not low <= value <= high:
+            raise ValueError(f"models.yaml: {name}: sampling.{key} must be a number from {low:g} to {high:g}")
+    if not any(sampling.get(k) is not None for k in SAMPLING_PARAMS):
+        raise ValueError(f"models.yaml: {name}: `sampling` sets no parameter; remove it or set one")
+    if not str(sampling.get("source") or "").strip():
+        raise ValueError(f"models.yaml: {name}: `sampling` needs a `source` (where the values were read)")
+
 
 def load_models(path: Path = DEFAULT_MODELS_FILE, warn: bool = True) -> list[ModelSpec]:
     """Parse the cohort file. Print a warning for every unknown metadata field."""
@@ -72,6 +104,7 @@ def load_models(path: Path = DEFAULT_MODELS_FILE, warn: bool = True) -> list[Mod
         if "name" not in kwargs or "id" not in kwargs:
             raise ValueError(f"models.yaml entry needs `name` and `id`: {raw}")
         spec = ModelSpec(**kwargs, extra=extra)
+        check_sampling(spec.name, spec.sampling)
         models.append(spec)
         if warn:
             for f in spec.missing_fields():

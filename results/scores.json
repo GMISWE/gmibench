@@ -177,6 +177,23 @@
         "non_streamed_runs": 120,
         "raw_tool_call_text": 1
       },
+      "sampling": {
+        "temperature": 0,
+        "top_p": null,
+        "seed": 1234,
+        "seed_per_run": false,
+        "source": "protocol",
+        "runs": 240,
+        "seed_not_sent_runs": 0,
+        "standard": true,
+        "standard_plan": {
+          "temperature": 0,
+          "top_p": null,
+          "seed": 1234,
+          "seed_per_run": false,
+          "source": "protocol"
+        }
+      },
       "tier": "Best value in class",
       "tier_unmet": [],
       "recommended_for": [
@@ -396,6 +413,23 @@
         "non_streamed_runs": 12,
         "raw_tool_call_text": 0
       },
+      "sampling": {
+        "temperature": 0,
+        "top_p": null,
+        "seed": 1234,
+        "seed_per_run": false,
+        "source": "protocol",
+        "runs": 360,
+        "seed_not_sent_runs": 0,
+        "standard": true,
+        "standard_plan": {
+          "temperature": 0,
+          "top_p": null,
+          "seed": 1234,
+          "seed_per_run": false,
+          "source": "protocol"
+        }
+      },
       "tier": "Best value in class",
       "tier_unmet": [],
       "recommended_for": [
@@ -580,6 +614,23 @@
         "retried_api_errors": 0,
         "non_streamed_runs": 0,
         "raw_tool_call_text": 0
+      },
+      "sampling": {
+        "temperature": 0,
+        "top_p": null,
+        "seed": 1234,
+        "seed_per_run": false,
+        "source": "protocol",
+        "runs": 240,
+        "seed_not_sent_runs": 0,
+        "standard": true,
+        "standard_plan": {
+          "temperature": 0,
+          "top_p": null,
+          "seed": 1234,
+          "seed_per_run": false,
+          "source": "protocol"
+        }
       },
       "tier": "Best value in class",
       "tier_unmet": [],
@@ -798,6 +849,23 @@
         "retried_api_errors": 0,
         "non_streamed_runs": 0,
         "raw_tool_call_text": 0
+      },
+      "sampling": {
+        "temperature": 0,
+        "top_p": null,
+        "seed": 1234,
+        "seed_per_run": false,
+        "source": "protocol",
+        "runs": 360,
+        "seed_not_sent_runs": 0,
+        "standard": true,
+        "standard_plan": {
+          "temperature": 0,
+          "top_p": null,
+          "seed": 1234,
+          "seed_per_run": false,
+          "source": "protocol"
+        }
       },
       "tier": "Best value in class",
       "tier_unmet": [],
@@ -1018,6 +1086,23 @@
         "retried_api_errors": 0,
         "non_streamed_runs": 0,
         "raw_tool_call_text": 0
+      },
+      "sampling": {
+        "temperature": 0,
+        "top_p": null,
+        "seed": 1234,
+        "seed_per_run": false,
+        "source": "protocol",
+        "runs": 360,
+        "seed_not_sent_runs": 0,
+        "standard": true,
+        "standard_plan": {
+          "temperature": 0,
+          "top_p": null,
+          "seed": 1234,
+          "seed_per_run": false,
+          "source": "protocol"
+        }
       },
       "tier": "Best value in class",
       "tier_unmet": [],
@@ -1243,6 +1328,23 @@
         "non_streamed_runs": 0,
         "raw_tool_call_text": 0
       },
+      "sampling": {
+        "temperature": 0,
+        "top_p": null,
+        "seed": 1234,
+        "seed_per_run": false,
+        "source": "protocol",
+        "runs": 360,
+        "seed_not_sent_runs": 0,
+        "standard": true,
+        "standard_plan": {
+          "temperature": 0,
+          "top_p": null,
+          "seed": 1234,
+          "seed_per_run": false,
+          "source": "protocol"
+        }
+      },
       "tier": "Completed",
       "tier_unmet": [
         "consistency 76.7 < 80",
@@ -1425,6 +1527,23 @@
         "retried_api_errors": 0,
         "non_streamed_runs": 0,
         "raw_tool_call_text": 0
+      },
+      "sampling": {
+        "temperature": 0,
+        "top_p": null,
+        "seed": 1234,
+        "seed_per_run": false,
+        "source": "protocol",
+        "runs": 240,
+        "seed_not_sent_runs": 0,
+        "standard": true,
+        "standard_plan": {
+          "temperature": 0,
+          "top_p": null,
+          "seed": 1234,
+          "seed_per_run": false,
+          "source": "protocol"
+        }
       },
       "tier": "Meets production bar",
       "tier_unmet": [
