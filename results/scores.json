@@ -178,20 +178,20 @@
         "raw_tool_call_text": 1
       },
       "sampling": {
-        "groups": [
-          {
-            "source": "protocol",
-            "temperature": 0,
-            "top_p": null,
-            "runs": 240
-          }
-        ],
+        "temperature": 0,
+        "top_p": null,
+        "seed": 1234,
+        "seed_per_run": false,
+        "source": "protocol",
         "runs": 240,
-        "off_protocol_runs": 0,
-        "protocol": {
-          "sampling": "fixed",
+        "seed_not_sent_runs": 0,
+        "standard": true,
+        "standard_plan": {
           "temperature": 0,
-          "seed": 1234
+          "top_p": null,
+          "seed": 1234,
+          "seed_per_run": false,
+          "source": "protocol"
         }
       },
       "tier": "Best value in class",
@@ -414,20 +414,20 @@
         "raw_tool_call_text": 0
       },
       "sampling": {
-        "groups": [
-          {
-            "source": "protocol",
-            "temperature": 0,
-            "top_p": null,
-            "runs": 360
-          }
-        ],
+        "temperature": 0,
+        "top_p": null,
+        "seed": 1234,
+        "seed_per_run": false,
+        "source": "protocol",
         "runs": 360,
-        "off_protocol_runs": 0,
-        "protocol": {
-          "sampling": "fixed",
+        "seed_not_sent_runs": 0,
+        "standard": true,
+        "standard_plan": {
           "temperature": 0,
-          "seed": 1234
+          "top_p": null,
+          "seed": 1234,
+          "seed_per_run": false,
+          "source": "protocol"
         }
       },
       "tier": "Best value in class",
@@ -616,20 +616,20 @@
         "raw_tool_call_text": 0
       },
       "sampling": {
-        "groups": [
-          {
-            "source": "protocol",
-            "temperature": 0,
-            "top_p": null,
-            "runs": 240
-          }
-        ],
+        "temperature": 0,
+        "top_p": null,
+        "seed": 1234,
+        "seed_per_run": false,
+        "source": "protocol",
         "runs": 240,
-        "off_protocol_runs": 0,
-        "protocol": {
-          "sampling": "fixed",
+        "seed_not_sent_runs": 0,
+        "standard": true,
+        "standard_plan": {
           "temperature": 0,
-          "seed": 1234
+          "top_p": null,
+          "seed": 1234,
+          "seed_per_run": false,
+          "source": "protocol"
         }
       },
       "tier": "Best value in class",
@@ -851,20 +851,20 @@
         "raw_tool_call_text": 0
       },
       "sampling": {
-        "groups": [
-          {
-            "source": "protocol",
-            "temperature": 0,
-            "top_p": null,
-            "runs": 360
-          }
-        ],
+        "temperature": 0,
+        "top_p": null,
+        "seed": 1234,
+        "seed_per_run": false,
+        "source": "protocol",
         "runs": 360,
-        "off_protocol_runs": 0,
-        "protocol": {
-          "sampling": "fixed",
+        "seed_not_sent_runs": 0,
+        "standard": true,
+        "standard_plan": {
           "temperature": 0,
-          "seed": 1234
+          "top_p": null,
+          "seed": 1234,
+          "seed_per_run": false,
+          "source": "protocol"
         }
       },
       "tier": "Best value in class",
@@ -1088,20 +1088,20 @@
         "raw_tool_call_text": 0
       },
       "sampling": {
-        "groups": [
-          {
-            "source": "protocol",
-            "temperature": 0,
-            "top_p": null,
-            "runs": 360
-          }
-        ],
+        "temperature": 0,
+        "top_p": null,
+        "seed": 1234,
+        "seed_per_run": false,
+        "source": "protocol",
         "runs": 360,
-        "off_protocol_runs": 0,
-        "protocol": {
-          "sampling": "fixed",
+        "seed_not_sent_runs": 0,
+        "standard": true,
+        "standard_plan": {
           "temperature": 0,
-          "seed": 1234
+          "top_p": null,
+          "seed": 1234,
+          "seed_per_run": false,
+          "source": "protocol"
         }
       },
       "tier": "Best value in class",
@@ -1329,20 +1329,20 @@
         "raw_tool_call_text": 0
       },
       "sampling": {
-        "groups": [
-          {
-            "source": "protocol",
-            "temperature": 0,
-            "top_p": null,
-            "runs": 360
-          }
-        ],
+        "temperature": 0,
+        "top_p": null,
+        "seed": 1234,
+        "seed_per_run": false,
+        "source": "protocol",
         "runs": 360,
-        "off_protocol_runs": 0,
-        "protocol": {
-          "sampling": "fixed",
+        "seed_not_sent_runs": 0,
+        "standard": true,
+        "standard_plan": {
           "temperature": 0,
-          "seed": 1234
+          "top_p": null,
+          "seed": 1234,
+          "seed_per_run": false,
+          "source": "protocol"
         }
       },
       "tier": "Completed",
@@ -1529,20 +1529,20 @@
         "raw_tool_call_text": 0
       },
       "sampling": {
-        "groups": [
-          {
-            "source": "protocol",
-            "temperature": 0,
-            "top_p": null,
-            "runs": 240
-          }
-        ],
+        "temperature": 0,
+        "top_p": null,
+        "seed": 1234,
+        "seed_per_run": false,
+        "source": "protocol",
         "runs": 240,
-        "off_protocol_runs": 0,
-        "protocol": {
-          "sampling": "fixed",
+        "seed_not_sent_runs": 0,
+        "standard": true,
+        "standard_plan": {
           "temperature": 0,
-          "seed": 1234
+          "top_p": null,
+          "seed": 1234,
+          "seed_per_run": false,
+          "source": "protocol"
         }
       },
       "tier": "Meets production bar",

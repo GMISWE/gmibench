@@ -113,7 +113,8 @@ A standard version says which tasks and rules produced a score.
 - **Minor** (1.0 → 1.1): a suite version changed, or a suite was added or removed as stress.
 - **Major** (1.x → 2.0): the core suites, the tier rules or the protocol changed (tiers are not
   comparable). Sampling is part of the protocol: `sampling: model` runs each model with its
-  `sampling` from `models.yaml`, and every model has to be run again under it.
+  `sampling` from `models.yaml`. A record counts only for the sampling it was run with, so
+  step 1's `run` then runs again exactly the models whose sampling changed.
 
 Steps:
 

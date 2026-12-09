@@ -109,7 +109,7 @@ Useful flags for `run`:
 | `--suites ...` | `all`, `core`, `stress` (or `hard`), `experimental`, or suite names |
 | `--runs N` | runs per task (default from the standard: 3) |
 | `--concurrency N` | parallel requests per model (default 4) |
-| `--sampling fixed\|model` | `fixed`: the standard's temperature for every model. `model`: each model's `sampling` from `models.yaml` (its model card's values). Default: the standard's protocol. A value that is not the protocol's needs `--results-dir` |
+| `--sampling fixed\|model` | `fixed`: the standard's temperature for every model. `model`: each model's `sampling` from `models.yaml` (its model card's temperature and top_p). Default: the standard's protocol. Also on `score` and `report` |
 | `--retry-errors` | re-run recorded runs that ended in an API error |
 | `--yes` | skip the cost confirmation |
 | `--dry-run` | offline fake client; results go to `results_dryrun/` |
@@ -290,9 +290,13 @@ reported as a separate "stress" pass rate.
 - That temperature comes from the standard's `protocol`, not from the model. A protocol may say
   `sampling: model` instead: a model then runs with the `temperature` and `top_p` its model card
   recommends (`sampling` in `models.yaml`), and a model without that entry keeps the protocol's
-  temperature. v1.0 does not; `run --sampling model --results-dir <folder>` tries it without
-  touching the standard's results. Every record stores the sampling it was run with, and a
-  scorecard says when its runs did not use the standard's protocol.
+  temperature. Above temperature 0 each run of a task gets its own seed (`seed` + run number), so
+  the runs are separate samples that can still be reproduced.
+- Every record stores the sampling it was run with, and whether the server took the seed. A
+  record counts only for that sampling: runs made with other sampling are neither scored nor
+  treated as done, like runs of an older task version. v1.0 does not use `sampling: model`;
+  `run --sampling model` tries it, and `report --sampling model` writes its scorecards to
+  `results/experiment-sampling-model/`, marked as an experiment.
 - All calls stream. Per run we record: pass/fail, time to first token, total latency,
   generation time, prompt and completion tokens (from the server's usage report), API
   retries, 429 waits, tool-call count, and the final response.

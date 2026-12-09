@@ -30,6 +30,16 @@ def log(msg: str) -> None:
 
 
 SAMPLING_MODES = ("fixed", "model")
+# Run number -> the sampling that run asks for (`RunSettings.sampling_for_run` of one model's settings).
+SamplingFor = Callable[[int], dict[str, Any]]
+# A record made before `sampling` was stored was run with Standard v1.0's protocol.
+LEGACY_SAMPLING: dict[str, Any] = {"temperature": 0, "top_p": None, "seed": 1234}
+
+
+def same_sampling(rec: dict[str, Any], expected: dict[str, Any]) -> bool:
+    """True if a record was run with the temperature, top_p and seed that `expected` asks for."""
+    sent = rec.get("sampling") or LEGACY_SAMPLING
+    return all(sent.get(k) == expected.get(k) for k in ("temperature", "top_p", "seed"))
 
 
 @dataclass
@@ -43,7 +53,7 @@ class RunSettings:
     # fixed: `temperature` above for every model. model: each model's `sampling` from models.yaml (the model
     # card's values) in its place; a model without one keeps `temperature`.
     sampling: str = "fixed"
-    # Where the values of one model's runs came from: "protocol" or "model". Set by `for_model`.
+    # Where the values of one model's runs came from: "protocol" or "model". Set by `for_model` only.
     sampling_source: str = "protocol"
     concurrency_per_model: int = 4
     max_api_retries: int = 3
@@ -60,7 +70,7 @@ class RunSettings:
 
     @classmethod
     def from_config(cls, cfg: dict[str, Any], *more: dict[str, Any], **overrides: Any) -> "RunSettings":
-        known = set(cls.__dataclass_fields__)
+        known = set(cls.__dataclass_fields__) - {"sampling_source"}
         vals = {k: v for k, v in (cfg or {}).items() if k in known}
         for extra in more:
             vals.update({k: v for k, v in (extra or {}).items() if k in known})
@@ -76,10 +86,25 @@ class RunSettings:
             return self
         return replace(self, sampling_source="model", **params)
 
-    def sampling_sent(self) -> dict[str, Any]:
-        """The sampling fields of every request made with these settings, as stored with each run."""
-        return {"temperature": self.temperature, "top_p": self.top_p, "seed": self.seed,
+    def seed_for(self, run: int) -> int | None:
+        """The seed of one run of a task.
+
+        Above temperature 0 every run gets its own seed (`seed` + run number), so the runs of a task are
+        separate samples that can still be reproduced. At temperature 0 the seed does nothing and stays put.
+        """
+        if self.seed is None:
+            return None
+        return self.seed + run if self.temperature > 0 else self.seed
+
+    def sampling_for_run(self, run: int) -> dict[str, Any]:
+        """What one run asks of the sampler. A record counts for these settings only if it was run with this."""
+        return {"temperature": self.temperature, "top_p": self.top_p, "seed": self.seed_for(run),
                 "source": self.sampling_source}
+
+    def sampling_plan(self) -> dict[str, Any]:
+        """The same for all runs of a model, as manifests and scorecards show it."""
+        return {"temperature": self.temperature, "top_p": self.top_p, "seed": self.seed,
+                "seed_per_run": self.seed is not None and self.temperature > 0, "source": self.sampling_source}
 
 
 class EmptyStreamError(Exception):
@@ -339,8 +364,8 @@ def _base_record(model: ModelSpec, model_id: str, suite: Suite, task: dict[str, 
         "task_hash": task.get("hash"), "suite_version": suite.version, "kind": suite.kind,
         "price_in_per_m": model.input_price_per_m, "price_out_per_m": model.output_price_per_m,
         "manifest_id": settings.manifest_id,
-        # What was asked of the sampler (records made before this field existed used the protocol's values).
-        "sampling": settings.sampling_sent(),
+        # What this run asks of the sampler; `seed_sent` is added once the calls are made.
+        "sampling": settings.sampling_for_run(run),
     }
 
 
@@ -359,6 +384,7 @@ def run_single(client: Any, model: ModelSpec, model_id: str, suite: Suite, task:
                settings: RunSettings, quirks: dict[str, bool]) -> dict[str, Any]:
     """Run one task once and return its raw record (never raises for API errors)."""
     rec = _base_record(model, model_id, suite, task, run, settings)
+    call_settings = replace(settings, seed=rec["sampling"]["seed"])
     kind = kind_of(suite)
     messages = kind.messages(task, suite)
     env = kind.environment(task, suite)  # fresh tool state per run, or None
@@ -370,10 +396,12 @@ def run_single(client: Any, model: ModelSpec, model_id: str, suite: Suite, task:
     try:
         for turn in range(task.get("max_turns", settings.max_tool_turns) if tools else 1):
             try:
-                res, r, w = call_with_retries(client, model_id, messages, task["max_tokens"], settings, tools, quirks)
+                res, r, w = call_with_retries(client, model_id, messages, task["max_tokens"], call_settings, tools,
+                                              quirks)
             except _ResendWithReasoning:
                 messages = _with_reasoning(messages, results)
-                res, r, w = call_with_retries(client, model_id, messages, task["max_tokens"], settings, tools, quirks)
+                res, r, w = call_with_retries(client, model_id, messages, task["max_tokens"], call_settings, tools,
+                                              quirks)
             retries += r
             waits += w
             results.append(res)
@@ -411,6 +439,8 @@ def run_single(client: Any, model: ModelSpec, model_id: str, suite: Suite, task:
         "response": final, "reasoning_chars": sum(len(r.reasoning) for r in results),
     })
     _fill_usage(rec, results, len(json.dumps(messages)))
+    # False when the server rejected `seed` and the run went on without it.
+    rec["sampling"]["seed_sent"] = call_settings.seed is not None and not quirks.get("no_seed")
 
     if rec["error"]:
         rec["passed"], rec["check"] = False, {"reason": "api_error"}
@@ -443,8 +473,13 @@ class ResultStore:
     def path(self, model: ModelSpec, task_set: str) -> Path:
         return self.raw_dir / model.slug / f"{task_set}.jsonl"
 
-    def load(self, model: ModelSpec, task_set: str) -> dict[tuple[str, int], dict[str, Any]]:
-        """Read existing records. Ignores a truncated last line from a crash."""
+    def load(self, model: ModelSpec, task_set: str,
+             sampling_for: SamplingFor | None = None) -> dict[tuple[str, int], dict[str, Any]]:
+        """Read existing records. Ignores a truncated last line from a crash.
+
+        With `sampling_for` (run number -> the sampling that run asks for), records run with any other
+        sampling are skipped, so they neither count as done nor hide an earlier record that does.
+        """
         p = self.path(model, task_set)
         out: dict[tuple[str, int], dict[str, Any]] = {}
         if not p.exists():
@@ -458,6 +493,8 @@ class ResultStore:
             try:
                 rec = json.loads(line)
             except json.JSONDecodeError:
+                continue
+            if sampling_for is not None and not same_sampling(rec, sampling_for(int(rec["run"]))):
                 continue
             out[(rec["task_id"], int(rec["run"]))] = rec
         return out
@@ -479,6 +516,9 @@ def is_current(rec: dict[str, Any] | None, task: dict[str, Any]) -> bool:
 def pending_jobs(tasks: list[dict[str, Any]], done: dict[tuple[str, int], dict[str, Any]], runs: int,
                  retry_errors: bool, rerun: bool = False) -> list[tuple[dict[str, Any], int]]:
     """(task, run) pairs that still need to run: missing, made with an older task, or (opt-in) API errors.
+
+    `done` holds only records run with the sampling asked for now (see `ResultStore.load`), so a run made
+    with other sampling is missing here and runs again.
 
     `rerun` re-measures everything (a new time window); the new record supersedes the old one,
     which stays in the file for audit.
@@ -521,7 +561,7 @@ def run_model(client: Any, model: ModelSpec, model_id: str, suites: list[Suite],
             log(f"[{model.name}] {ts}: n/a (model is not vision-capable)")
             continue
         tasks = suite.load_tasks()
-        done = store.load(model, ts)
+        done = store.load(model, ts, settings.sampling_for_run)
         jobs = pending_jobs(tasks, done, settings.runs_per_task, settings.retry_errors, settings.rerun)
         total = len(tasks) * settings.runs_per_task
         counts["skipped"] += total - len(jobs)

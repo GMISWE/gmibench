@@ -27,8 +27,9 @@ def estimate(models: list[ModelSpec], suites: list[Suite], settings: RunSettings
             if not m.applies_to(suite):
                 continue
             kind = kind_of(suite)
-            jobs = pending_jobs(suite.load_tasks(), store.load(m, suite.name), settings.runs_per_task,
-                                settings.retry_errors, settings.rerun)
+            done = store.load(m, suite.name, settings.for_model(m).sampling_for_run)
+            jobs = pending_jobs(suite.load_tasks(), done, settings.runs_per_task, settings.retry_errors,
+                                settings.rerun)
             jobs_n += len(jobs)
             for t, _ in jobs:
                 a, b, c = kind.estimate(t, suite, cfg)
