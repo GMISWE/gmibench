@@ -7,7 +7,7 @@ import random
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable
@@ -29,13 +29,22 @@ def log(msg: str) -> None:
 # --------------------------------------------------------------------------- settings / errors
 
 
+SAMPLING_MODES = ("fixed", "model")
+
+
 @dataclass
 class RunSettings:
     """Run parameters: the standard's `protocol`, then `settings.yaml` -> run, then CLI overrides."""
 
     runs_per_task: int = 3
     temperature: float = 0.0
+    top_p: float | None = None     # not sent unless a model's `sampling` sets it
     seed: int | None = 1234
+    # fixed: `temperature` above for every model. model: each model's `sampling` from models.yaml (the model
+    # card's values) in its place; a model without one keeps `temperature`.
+    sampling: str = "fixed"
+    # Where the values of one model's runs came from: "protocol" or "model". Set by `for_model`.
+    sampling_source: str = "protocol"
     concurrency_per_model: int = 4
     max_api_retries: int = 3
     max_rate_limit_waits: int = 20
@@ -56,7 +65,21 @@ class RunSettings:
         for extra in more:
             vals.update({k: v for k, v in (extra or {}).items() if k in known})
         vals.update({k: v for k, v in overrides.items() if v is not None})
+        if vals.get("sampling", "fixed") not in SAMPLING_MODES:
+            raise SystemExit(f"Unknown sampling mode '{vals['sampling']}'. Use {' or '.join(SAMPLING_MODES)}.")
         return cls(**vals)
+
+    def for_model(self, model: ModelSpec) -> "RunSettings":
+        """The settings one model's runs use: under `sampling: model`, its model-card values."""
+        params = model.sampling_params() if self.sampling == "model" else {}
+        if not params:
+            return self
+        return replace(self, sampling_source="model", **params)
+
+    def sampling_sent(self) -> dict[str, Any]:
+        """The sampling fields of every request made with these settings, as stored with each run."""
+        return {"temperature": self.temperature, "top_p": self.top_p, "seed": self.seed,
+                "source": self.sampling_source}
 
 
 class EmptyStreamError(Exception):
@@ -156,6 +179,8 @@ def stream_once(client: Any, model_id: str, messages: list[dict[str, Any]], max_
     }
     if not quirks.get("no_stream_usage"):
         kwargs["stream_options"] = {"include_usage": True}
+    if settings.top_p is not None:
+        kwargs["top_p"] = settings.top_p
     if settings.seed is not None and not quirks.get("no_seed"):
         kwargs["seed"] = settings.seed
     if tools:
@@ -314,6 +339,8 @@ def _base_record(model: ModelSpec, model_id: str, suite: Suite, task: dict[str, 
         "task_hash": task.get("hash"), "suite_version": suite.version, "kind": suite.kind,
         "price_in_per_m": model.input_price_per_m, "price_out_per_m": model.output_price_per_m,
         "manifest_id": settings.manifest_id,
+        # What was asked of the sampler (records made before this field existed used the protocol's values).
+        "sampling": settings.sampling_sent(),
     }
 
 
@@ -468,6 +495,7 @@ def pending_jobs(tasks: list[dict[str, Any]], done: dict[tuple[str, int], dict[s
 def run_model(client: Any, model: ModelSpec, model_id: str, suites: list[Suite], settings: RunSettings,
               store: ResultStore) -> dict[str, int]:
     """Run every applicable suite for one model with `concurrency_per_model` workers."""
+    settings = settings.for_model(model)
     quirks: dict[str, bool] = {}
     counts = {"done": 0, "passed": 0, "errors": 0, "skipped": 0, "not_run": 0}
     breaker = {"streak": 0, "open": False}

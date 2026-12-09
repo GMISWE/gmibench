@@ -317,6 +317,7 @@ def score_all(models: list[ModelSpec], results_dir: Path, suites: list[Any], run
         na = [s.name for s in suites if not m.applies_to(s)]
         card = score_model(m, raw, tasks_per_set, runs_per_task, rules, na)
         card["platform"] = platform_notes(results_dir, m, tasks_by_suite, raw)
+        card["sampling"] = sampling_summary(m, raw, rules.get("protocol") or {})
         cards.append(card)
         scored.append(m)
     # A like-for-like pass rate: only the core suites that every scored model runs.
@@ -331,6 +332,35 @@ def score_all(models: list[ModelSpec], results_dir: Path, suites: list[Any], run
         c["overall"]["common_pass_rate"] = 100.0 * passed / runs if runs else None
         c["overall"]["common_suites"] = common
     return assign_tiers(cards, rules)
+
+
+def sampling_summary(model: ModelSpec, raw: dict[str, list[dict[str, Any]]],
+                     protocol: dict[str, Any]) -> dict[str, Any]:
+    """Which sampling the scored runs used, and how many of them did not follow the standard's protocol.
+
+    Each record stores the sampling it was run with. A record made before that field existed has none and
+    counts as protocol: every run was then made with the protocol's values.
+    """
+    expected: dict[str, Any] = {"source": "protocol", "temperature": protocol.get("temperature"), "top_p": None}
+    if protocol.get("sampling") == "model" and model.sampling_params():
+        expected = {"source": "model", "temperature": protocol.get("temperature"), "top_p": None,
+                    **model.sampling_params()}
+    counts: dict[tuple[Any, Any, Any], int] = defaultdict(int)
+    off = 0
+    for recs in raw.values():
+        for r in recs:
+            sent = r.get("sampling")
+            if not sent:
+                counts[("protocol", protocol.get("temperature"), None)] += 1
+                continue
+            key = (sent.get("source", "protocol"), sent.get("temperature"), sent.get("top_p"))
+            counts[key] += 1
+            off += key != (expected["source"], expected["temperature"], expected["top_p"])
+    groups = [{"source": k[0], "temperature": k[1], "top_p": k[2], "runs": n}
+              for k, n in sorted(counts.items(), key=lambda kv: -kv[1])]
+    return {"groups": groups, "runs": sum(counts.values()), "off_protocol_runs": off,
+            "protocol": {"sampling": protocol.get("sampling", "fixed"), "temperature": protocol.get("temperature"),
+                         "seed": protocol.get("seed")}}
 
 
 def platform_notes(results_dir: Path, model: ModelSpec, tasks_by_suite: dict[str, list[dict[str, Any]]],

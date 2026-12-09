@@ -94,7 +94,10 @@ tests for the checker in `tests/`.
 Add an entry to `models.yaml` (copy an existing one). Fill every field from GMI's
 `GET /v1/models` (context, precision, prices) and the model's Hugging Face page (license,
 parameters, weights URL); leave unknown fields `null`. Set `vision: true` only after a live
-check that the endpoint accepts an image **and** the answer uses it. Then:
+check that the endpoint accepts an image **and** the answer uses it. If the model card
+recommends one set of sampling parameters, add it as `sampling` (`temperature`, `top_p`, and the
+`source` you read it from); if the card gives several sets or none, leave `sampling` out and say
+so in a comment. Then:
 
 ```bash
 python bench.py run --models <name> --suites all
@@ -108,7 +111,9 @@ Adding a model does not need a new standard.
 A standard version says which tasks and rules produced a score.
 
 - **Minor** (1.0 → 1.1): a suite version changed, or a suite was added or removed as stress.
-- **Major** (1.x → 2.0): the core suites or the tier rules changed (tiers are not comparable).
+- **Major** (1.x → 2.0): the core suites, the tier rules or the protocol changed (tiers are not
+  comparable). Sampling is part of the protocol: `sampling: model` runs each model with its
+  `sampling` from `models.yaml`, and every model has to be run again under it.
 
 Steps:
 

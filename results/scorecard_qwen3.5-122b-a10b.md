@@ -4,6 +4,8 @@
 
 Scored under **GMI Open Model Standard v1.0**.
 
+Sampling: temperature 0, seed 1234 (the standard's protocol).
+
 ## Tier: Best value in class
 
 Lowest cost per successful task among mid models that meet the production bar, at GMI list prices, for: Coding (uncontested: no other mid model met the bar here); Documents (uncontested: no other mid model met the bar here); Tool use (uncontested: no other mid model met the bar here).

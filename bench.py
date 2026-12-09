@@ -188,10 +188,23 @@ def cmd_run(args: argparse.Namespace) -> int:
     suites = _select_suites(args.suites, std)
     settings = RunSettings.from_config(std.protocol, settings_cfg.get("run", {}), runs_per_task=args.runs,
                                        concurrency_per_model=args.concurrency, dry_run=args.dry_run,
-                                       retry_errors=args.retry_errors, rerun=args.rerun)
+                                       retry_errors=args.retry_errors, rerun=args.rerun, sampling=args.sampling)
     if args.dry_run:
         settings.backoff_base_s = 0.01
     results_dir = _results_dir(args)
+    protocol_sampling = std.protocol.get("sampling", "fixed")
+    if settings.sampling != protocol_sampling and not args.dry_run and not args.results_dir:
+        raise SystemExit(
+            f"--sampling {settings.sampling} is not the protocol of {std.label} (sampling: {protocol_sampling}).\n"
+            "Such runs are experiments: a record replaces the standard's record for the same task and run, so "
+            "they must not go to results/. Give them their own folder with --results-dir.")
+    for m in models:
+        sent = settings.for_model(m).sampling_sent()
+        if sent["source"] == "model":
+            print(f"[{m.name}] sampling from the model card: temperature {sent['temperature']:g}"
+                  + (f", top_p {sent['top_p']:g}" if sent["top_p"] is not None else ""))
+        elif settings.sampling == "model":
+            print(f"[{m.name}] no `sampling` in models.yaml: the protocol's temperature {sent['temperature']:g}")
 
     if args.dry_run:
         client: Any = FakeClient(models)
@@ -360,6 +373,10 @@ def build_parser() -> argparse.ArgumentParser:
                    help="all, core, stress (or hard), experimental, or a comma list of suite names")
     p.add_argument("--runs", type=int, help="runs per task (default from the standard's protocol)")
     p.add_argument("--concurrency", type=int, help="parallel requests per model (default 4)")
+    p.add_argument("--sampling", choices=["fixed", "model"],
+                   help="fixed: the standard's temperature for every model. model: each model's `sampling` from "
+                        "models.yaml (its model card's values). Default: the standard's protocol. A value that "
+                        "is not the protocol's needs --results-dir")
     p.add_argument("--retry-errors", action="store_true", help="re-run recorded runs that ended in an API error")
     p.add_argument("--rerun", action="store_true",
                    help="re-measure even recorded runs (new time window); old records stay for audit")

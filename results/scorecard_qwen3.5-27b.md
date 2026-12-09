@@ -4,6 +4,8 @@
 
 Scored under **GMI Open Model Standard v1.0**.
 
+Sampling: temperature 0, seed 1234 (the standard's protocol).
+
 ## Tier: Completed
 
 Not met for the next tier:

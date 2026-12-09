@@ -6,6 +6,12 @@ under "Harness".
 
 ## Unreleased (results and harness; standard rules unchanged)
 
+- Sampling can follow the model card. `models.yaml` takes an optional `sampling` per model
+  (`temperature`, `top_p`, `source`), set for the three models whose card gives one recommendation
+  (deepseek-v4-flash, minimax-m2.5, gemma-4-26b-a4b). A protocol can say `sampling: model` to use
+  it, and `run --sampling model --results-dir <folder>` tries it under the current standard.
+  v1.0 is unchanged: temperature 0 for every model. Records and manifests store the sampling of
+  each run; scorecards show it and flag runs that did not use the standard's protocol.
 - Tier labels renamed so they describe what was met instead of reading as endorsements; the
   rules are the same: GMI Verified → **Completed**, GMI Production Ready → **Meets production
   bar**, GMI Recommended → **Best value in class**, Not verified → **Not rated**. A "best

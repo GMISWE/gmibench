@@ -56,6 +56,30 @@ def best_for_line(card: dict[str, Any]) -> str:
 # --------------------------------------------------------------------------- scorecards
 
 
+def _sampling_values(group: dict[str, Any]) -> str:
+    text = f"temperature {_f(group.get('temperature'), '{:g}', '?')}"
+    if group.get("top_p") is not None:
+        text += f", top_p {group['top_p']:g}"
+    return text + (" from the model card (`sampling` in models.yaml)" if group.get("source") == "model" else "")
+
+
+def sampling_line(card: dict[str, Any]) -> str | None:
+    """One scorecard line: the sampling the scored runs used, and loudly when it is not the standard's."""
+    info = card.get("sampling")
+    if not info or not info.get("groups"):
+        return None
+    proto = info["protocol"]
+    seed = f", seed {proto['seed']}" if proto.get("seed") is not None else ""
+    used = "; ".join(f"{_sampling_values(g)} ({g['runs']} runs)" for g in info["groups"])
+    if info["off_protocol_runs"]:
+        rule = ("the model card's values" if proto["sampling"] == "model"
+                else f"temperature {_f(proto.get('temperature'), '{:g}', '?')} for every model")
+        return (f"**Sampling: {info['off_protocol_runs']} of {info['runs']} runs did not use this standard's "
+                f"protocol ({rule}).** Used: {used}{seed}. These numbers are an experiment, not results of the "
+                "standard.")
+    return f"Sampling: {_sampling_values(info['groups'][0])}{seed} (the standard's protocol)."
+
+
 def scorecard_md(card: dict[str, Any], thresholds: dict[str, Any]) -> str:
     """Markdown scorecard for one model."""
     o = card["overall"]
@@ -65,6 +89,7 @@ def scorecard_md(card: dict[str, Any], thresholds: dict[str, Any]) -> str:
         f"`{card['id']}` · {card.get('lab') or 'lab unknown'} · size class: **{card['size_class']}**",
         "",
         *([f"Scored under **{STANDARD_LABEL}**.", ""] if STANDARD_LABEL else []),
+        *([sampling_line(card), ""] if sampling_line(card) else []),
         f"## Tier: {card['tier']}",
         "",
     ]
@@ -172,6 +197,10 @@ def summary_md(cards: list[dict[str, Any]], dry_run: bool) -> str:
         lines += [f"Scored under **{STANDARD_LABEL}**.", ""]
     if dry_run:
         lines += ["> **DRY RUN.** These numbers come from the fake client, not from real models.", ""]
+    off = [c["name"] for c in cards if (c.get("sampling") or {}).get("off_protocol_runs")]
+    if off:
+        lines += ["> **Not the standard's sampling.** Some runs of " + ", ".join(off) + " did not use this "
+                  "standard's protocol; their scorecards say which. Those rows are an experiment.", ""]
     common = next((c["overall"].get("common_suites") for c in cards if c["overall"].get("common_suites")), [])
     lines += ["## Overall (sorted by cost per successful task)", "",
               "| Model | Tier | Size | Core suites | Core pass | Like-for-like pass | Stress pass | Consistency | "
