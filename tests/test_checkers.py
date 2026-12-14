@@ -168,6 +168,37 @@ def test_numbers_in_decimal_comma():
     assert 7006652 in checkers.numbers_in("7,006,652")
 
 
+@pytest.mark.parametrize("text,expected", [
+    ("1234.5", 1234.5),
+    ("1,234.50", 1234.5),
+    ("$1,234.50", 1234.5),
+    ("208,37", 208.37),
+    ("1.234,56", 1234.56),
+    ("1.234.567,89", 1234567.89),
+    ("1,234", 1234.0),
+    ("1.234", 1.234),
+    ("1.234.567", 1234567.0),
+])
+def test_to_number_reads_grouped_and_decimal_comma_totals(text, expected):
+    """A total the model grouped or wrote with a decimal comma is still that number."""
+    assert checkers.to_number(text) == expected
+
+
+def test_to_number_still_rejects_what_it_cannot_parse():
+    assert checkers.to_number("1,23,45") is None
+    assert checkers.to_number(True) is None
+    assert checkers.to_number(None) is None
+
+
+def test_document_accepts_decimal_comma_total(doc_tasks):
+    """doc-01's 1857.69 written as '1.857,69' is a correct extraction, not a wrong total."""
+    t = next(x for x in doc_tasks if x["id"] == "doc-01")
+    gt = t["expected"]
+    answer = {"vendor": gt["vendor"], "date": gt["date"], "total": "1.857,69", "line_items": []}
+    ok, d = checkers.check_document(t, json.dumps(answer))
+    assert ok and d["total_ok"], d
+
+
 # ----------------------------------------------------------------- hard (stress) sets
 
 def test_every_suite_reference_answer_passes(suites):

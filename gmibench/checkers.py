@@ -194,18 +194,32 @@ def vendor_matches(got: Any, want: str, min_ratio: float = VENDOR_MIN_RATIO) -> 
 
 
 def to_number(value: Any) -> float | None:
-    """Parse 1234.5, '1,234.50', '$1,234.50' into a float."""
+    """Parse 1234.5, '1,234.50', '$1,234.50' or the decimal-comma '1.234,56' into a float."""
     if isinstance(value, bool):
         return None
     if isinstance(value, (int, float)):
         return float(value)
-    if isinstance(value, str):
-        s = re.sub(r"[^\d.\-]", "", value.replace(",", ""))
-        try:
-            return float(s)
-        except ValueError:
-            return None
-    return None
+    if not isinstance(value, str):
+        return None
+    s = re.sub(r"[^\d.,\-]", "", value)
+    if "," in s:
+        if "." in s:
+            # Both separators: the rightmost one is the decimal point, the other groups thousands.
+            decimal, grouping = (",", ".") if s.rfind(",") > s.rfind(".") else (".", ",")
+        elif re.search(r",\d{1,2}$", s):
+            decimal, grouping = ",", ""  # a lone comma with 1-2 digits after it is a decimal comma
+        else:
+            decimal, grouping = "", ","
+        if grouping:
+            s = s.replace(grouping, "")
+        if decimal == ",":
+            s = s.replace(",", ".")
+    elif re.fullmatch(r"-?\d{1,3}(\.\d{3}){2,}", s):
+        s = s.replace(".", "")  # two or more dots in 3-digit groups can only be thousands separators
+    try:
+        return float(s)
+    except ValueError:
+        return None
 
 
 def extract_json(response: str) -> dict[str, Any] | None:
