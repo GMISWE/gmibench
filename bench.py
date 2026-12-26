@@ -290,7 +290,7 @@ def cmd_spend(args: argparse.Namespace) -> int:
         m = models.get(d.name)
         cost = runs = 0
         for f in d.glob("*.jsonl"):
-            for line in f.read_text().splitlines():
+            for line in f.read_text().split("\n"):
                 try:
                     rec = json.loads(line)
                 except json.JSONDecodeError:
@@ -316,7 +316,7 @@ def cmd_recheck(args: argparse.Namespace) -> int:
     changed = total = 0
     for f in sorted((_results_dir(args) / "raw").glob("*/*.jsonl")):
         out_lines = []
-        for line in f.read_text().splitlines():
+        for line in f.read_text().split("\n"):
             try:
                 rec = json.loads(line)
             except json.JSONDecodeError:
