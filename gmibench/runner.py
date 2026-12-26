@@ -427,7 +427,8 @@ class ResultStore:
             # A crash left a partial last line. End it so the next append starts clean.
             with self._lock, p.open("a") as fh:
                 fh.write("\n")
-        for line in text.splitlines():
+        # Records may hold literal U+2028 etc. (valid JSON); splitlines() would break them apart.
+        for line in text.split("\n"):
             try:
                 rec = json.loads(line)
             except json.JSONDecodeError:

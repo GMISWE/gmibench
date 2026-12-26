@@ -43,7 +43,7 @@ def load_raw(results_dir: Path, model: ModelSpec,
             continue
         hashes = {t["id"]: t.get("hash") for t in tasks}
         latest: dict[tuple[str, int], dict[str, Any]] = {}
-        for line in p.read_text().splitlines():
+        for line in p.read_text().split("\n"):
             try:
                 rec = json.loads(line)
             except json.JSONDecodeError:
@@ -348,7 +348,7 @@ def platform_notes(results_dir: Path, model: ModelSpec, tasks_by_suite: dict[str
         if not p.exists():
             continue
         hashes = {t["id"]: t.get("hash") for t in tasks}
-        for line in p.read_text().splitlines():
+        for line in p.read_text().split("\n"):
             try:
                 rec = json.loads(line)
             except json.JSONDecodeError:
