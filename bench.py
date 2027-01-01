@@ -280,15 +280,22 @@ def cmd_report(args: argparse.Namespace) -> int:
 
 
 def cmd_spend(args: argparse.Namespace) -> int:
-    """Sum the cost of every recorded run (all records, including superseded ones)."""
+    """Summarize known costs and unpriced runs (including superseded records)."""
     from gmibench.scoring import run_cost
+
+    def format_cost(cost: float, unpriced: int) -> str:
+        if unpriced:
+            return f"known subtotal ${cost:.4f} ({unpriced} unpriced; incomplete)"
+        return f"${cost:.4f}"
 
     models = {m.slug: m for m in load_models(warn=False)}
     raw = _results_dir(args) / "raw"
     total = 0.0
+    total_unpriced = 0
     for d in sorted(p for p in raw.iterdir() if p.is_dir()) if raw.exists() else []:
         m = models.get(d.name)
         cost = runs = 0
+        unpriced = 0
         for f in d.glob("*.jsonl"):
             for line in f.read_text().splitlines():
                 try:
@@ -296,10 +303,15 @@ def cmd_spend(args: argparse.Namespace) -> int:
                 except json.JSONDecodeError:
                     continue
                 runs += 1
-                cost += run_cost(rec, m) or 0.0
+                price = run_cost(rec, m)
+                if price is None:
+                    unpriced += 1
+                else:
+                    cost += price
         total += cost
-        print(f"{d.name:<26}{runs:>6} runs  ${cost:.4f}")
-    print(f"{'TOTAL':<26}{'':>6}       ${total:.4f}")
+        total_unpriced += unpriced
+        print(f"{d.name:<26}{runs:>6} runs  {format_cost(cost, unpriced)}")
+    print(f"{'TOTAL':<26}{'':>6}       {format_cost(total, total_unpriced)}")
     return 0
 
 
